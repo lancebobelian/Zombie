@@ -414,7 +414,7 @@
     </div>
     <p class="abilLbl">Ability <span class="desk-only">(press X)</span><span class="touch-only">(Ability button)</span></p>
     <div class="abilPick" role="group" aria-label="Choose an ability">
-      <button class="abilBtn" data-abil="warcry"><b>War Cry</b><span>Stun zombies within 12m for 3s · 45s</span></button>
+      <button class="abilBtn" data-abil="hypno"><b>Hypnotize</b><span>The zombie you aim at fights for you for 25s · 70s</span></button>
       <button class="abilBtn" data-abil="adren"><b>Adrenaline</b><span>8s of speed, fast fire, instant reloads · 60s</span></button>
       <button class="abilBtn" data-abil="turret"><b>Turret</b><span>An auto-turret that fires for 20s · 75s</span></button>
       <button class="abilBtn" data-abil="decoy"><b>Decoy</b><span>Lures zombies for 8s, then explodes · 55s</span></button>
@@ -1189,7 +1189,7 @@ function papAnim(dt){
   if(busy&&Math.random()<dt*25) burst(new THREE.Vector3(PAP_POS.x+rand(-0.7,0.7),rand(0.5,2.6),PAP_POS.z-0.6),1,'spark',2,2,0.4,0.05);
 }
 function beh(z){ return z.d.beh||z.type; }
-function dotDmg(z,d){ if(z.dead) return; if(beh(z)==='jouster'&&z.horseHp>0){ z.horseHp-=d; if(z.horseHp<=0) dismount(z); return; } z.hp-=d; if(z.hp<=0) kill(z,false,false); }
+function dotDmg(z,d){ if(z.dead||z.ally) return; if(beh(z)==='jouster'&&z.horseHp>0){ z.horseHp-=d; if(z.horseHp<=0) dismount(z); return; } z.hp-=d; if(z.hp<=0) kill(z,false,false); }
 function papBoomFx(pt,r,color,big){
   boomFx(pt,r,color); if(big){ sfx.explode(); shake+=0.2; } else sfx.pop();
   burst(pt,big?18:6,'spark',big?7:4,big?5:3,0.4,0.07);
@@ -2748,7 +2748,7 @@ function liveWire(){
   const c=new THREE.Vector3(player.pos.x,1.2,player.pos.z); sfx.zap(); netFx({k:'lw',p:v3a(c)});
   const m=new THREE.Mesh(pulseGeo,new THREE.MeshBasicMaterial({color:0x8fd0ff,transparent:true,opacity:0.8,side:THREE.DoubleSide,blending:THREE.AdditiveBlending,depthWrite:false}));
   m.rotation.x=-Math.PI/2; m.position.set(player.pos.x,0.2,player.pos.z); scene.add(m); effects.push({obj:m,t:0.35,max:0.35,kind:'pulse',r:5});
-  for(const z of zombies){ if(z.dead) continue;
+  for(const z of zombies){ if(z.dead||z.ally) continue;
     if(Math.hypot(z.root.position.x-player.pos.x,z.root.position.z-player.pos.z)<5+z.d.radius){ lightning(c,chestPos(z)); z.frozen=3; damageZombie(z,15,false,null,false); } }
   burst(c,16,'spark',5,4,0.4,0.06);
 }
@@ -3071,7 +3071,7 @@ function insideCollider(x,z,r){
 }
 
 /* zombies */
-const GLOW=[[0,0,0],[0.55,0.55,0.55],[0.6,0.05,0],[0.5,0.02,0.1],[0.08,0.4,0.05],[0.6,0.22,0],[0.25,0.45,0.8]];
+const GLOW=[[0,0,0],[0.55,0.55,0.55],[0.6,0.05,0],[0.5,0.02,0.1],[0.08,0.4,0.05],[0.6,0.22,0],[0.25,0.45,0.8],[0.42,0.1,0.7]];
 const _fwd=new THREE.Vector3(), pulseGeo=new THREE.RingGeometry(0.9,1,48);
 let lastScreamTip=-99;
 function screamFx(x,z,tip){
@@ -3363,7 +3363,7 @@ function removeZombie(i){ const z=zombies[i]; if(z.netId!=null&&NET.zmap.get(z.n
 
 let dmgKind=0;  /* set while a tesla shock or an explosion is dealing damage */
 function damageZombie(z,dmg,head,point,fromPlayer){
-  if(z.dead) return;
+  if(z.dead||z.ally) return;
   if(dmgKind&&z.d.resist) dmg*=dmgKind===2?0.65:0.25;
   if(z.frozen>0&&!z.d.boss) dmg*=1.5;  /* frozen solid: everything hits 50% harder */  /* armor shrugs off 35% of a direct tesla shock and 75% of explosions */
   if(beh(z)==='jouster'&&z.horseHp>0&&!(NET.started&&!NET.host)){  /* the horse takes every hit until it goes down */
@@ -3399,7 +3399,7 @@ function killZ(z,head,noScore,by){
     papBoom(pt,3.5,w2.dmg*15,w2.blue?0x4ab0ff:0xff6a1a,loud); firePool(pt,w2,1.8); }
   z.burnT=0; z.poisT=0; z.wasFrozen=z.frozen>0; z.frozen=0; z.stickyT=0;
   if(z.d.drg||z.d.krk) dragonSlain(z);
-  if(beh(z)==='jouster'){ const q=z.root.position; riders.push([q.x,q.z,z.root.rotation.y,z.d.rider||'knight']); burst(new THREE.Vector3(q.x,1.2,q.z),24,'dust',4,3,0.8,0.14); zsfx(q,()=>sfx.neigh()); }
+  if(beh(z)==='jouster'&&!z.ally){ const q=z.root.position; riders.push([q.x,q.z,z.root.rotation.y,z.d.rider||'knight']); burst(new THREE.Vector3(q.x,1.2,q.z),24,'dust',4,3,0.8,0.14); zsfx(q,()=>sfx.neigh()); }
   const p=z.root.position;
   if(!noScore&&by===NET.id) creditKill(z.type,head);
   if(NET.started&&NET.host&&z.netId!=null) bcast({t:'k',id:z.netId,by,h:head?1:0,ns:noScore?1:0,ty:z.ti});
@@ -3412,7 +3412,8 @@ function killZ(z,head,noScore,by){
   if(z.d.explode){
     z.root.visible=false; z.deadT=3.1;
     burst(new THREE.Vector3(p.x,1.2,p.z),26,'acid',6,5,0.9);
-    explode(new THREE.Vector3(p.x,1,p.z),5,40,z);
+    if(z.ally) explode(new THREE.Vector3(p.x,1,p.z),6,0,z,300*allyScale(),300*allyScale());  /* a hypnotized Bloater blows up the horde, not you */
+    else explode(new THREE.Vector3(p.x,1,p.z),5,40,z);
   }else burst(new THREE.Vector3(p.x,1.2*z.d.scale,p.z),14,'blood',3.5,3,0.7);
   if(z.ring){ scene.remove(z.ring); z.ring=null; }
   if(z.type==='torch'){ explode(new THREE.Vector3(p.x,1.5,p.z),7,30,z); burst(new THREE.Vector3(p.x,2,p.z),30,'fire',6,6,1.2,0.16); createFire(p,4,6); }
@@ -3457,7 +3458,7 @@ function beamShot(w){
   if(Math.random()<0.6) burst(end.clone(),2,'ice',1.5,1.5,0.4,0.07);
 }
 function chillZombie(z,w){
-  if(z.dead) return;
+  if(z.dead||z.ally) return;
   z.chill=Math.max(0,(z.chill||0)-Math.max(0,gameTime-(z.chillAt||gameTime)-0.1)*0.8);  /* chill fades slowly when the beam slips off, instead of resetting */
   z.chillAt=gameTime; z.chill+=w.rate; z.slowT=Math.max(z.slowT||0,0.3);
   if(z.d.boss) return;  /* bosses only slow down; armored zombies freeze like the rest */
@@ -3651,19 +3652,20 @@ function updateZombies(dt){
       if(z.deadT>3.4) removeZombie(i);
       continue;
     }
-    aliveN++;
+    if(!z.ally) aliveN++;
     /* armored zombies shrug off the Tesla's stun (handled in teslaShot), but can be frozen and staggered by everything else */
     z.t+=dt; z.cd-=dt; z.atkAnim=Math.max(0,z.atkAnim-dt); if(z.flash>0) z.flash-=dt;
     z.buffT=Math.max(0,z.buffT-dt);
-    const lit=(z.flash>0||(z.fuse>0&&Math.sin(z.t*40)>0))?1:((z.mode==='wind'||z.mode==='scream')?2:(z.frozen>0?6:(z.burnT>0?5:(z.poisT>0?4:(z.buffT>0?3:0)))));
+    const lit=z.ally?(z.flash>0?1:7):(z.flash>0||(z.fuse>0&&Math.sin(z.t*40)>0))?1:((z.mode==='wind'||z.mode==='scream')?2:(z.frozen>0?6:(z.burnT>0?5:(z.poisT>0?4:(z.buffT>0?3:0)))));
     if(lit!==z.lit){ z.lit=lit; const c=GLOW[lit]; for(const m of z.mats) m.emissive.setRGB(c[0],c[1],c[2]); }
     if(z.stickyT>0&&z.burnT>0&&z.stickyW){ z.stickyT-=dt; z.dripT-=dt; if(z.dripT<=0){ z.dripT=0.5; const cb=creditBy; creditBy=z.lastBy||''; firePool(new THREE.Vector3(p.x,0,p.z),z.stickyW,0.7); creditBy=cb; } }
     if(z.burnT>0){ z.burnT-=dt; dotDmg(z,z.burnDps*dt); if(Math.random()<dt*10) burst(new THREE.Vector3(p.x+rand(-0.3,0.3),rand(0.5,1.8)*d.scale,p.z+rand(-0.3,0.3)),1,'fire',0.4,1.2,0.5,0.12); if(z.dead) continue; }
     if(z.poisT>0){ z.poisT-=dt; dotDmg(z,z.poisDps*dt); if(Math.random()<dt*6) burst(new THREE.Vector3(p.x+rand(-0.3,0.3),rand(0.6,1.8)*d.scale,p.z+rand(-0.3,0.3)),1,'acid',0.3,1,0.5,0.08); if(z.dead) continue; }
     if(beh(z)==='gargoyle'&&z.frozen>0&&z.mode==='air'){ z.mode='walk'; z.gLand=0; z.gGoal=null; z.gT=0.8; }  /* a stunned gargoyle drops out of the sky */
     if(z.frozen>0&&z.mode!=='air'){ z.frozen-=dt; if(p.y>0){ p.y=Math.max(0,p.y-dt*12); if(p.y===0) burst(new THREE.Vector3(p.x,0.3,p.z),10,'dust',3,2,0.6,0.12); } continue; }
+    if(z.ally){ allyStep(z,dt,canAct); continue; }
 
-    const T=(!title&&decoys.length&&decoyFor(p.x,p.z))||(title?meT:(nearestT(p.x,p.z)||meT)), act=canAct&&(title||T.alive), tp=T.pos;
+    const T=(!title&&allies.length&&allyNear(z))||(!title&&decoys.length&&decoyFor(p.x,p.z))||(title?meT:(nearestT(p.x,p.z)||meT)), act=canAct&&(title||T.alive), tp=T.pos;
     let tx,tz;
     let sep=false;
     if(title){ if(!z.wander||Math.hypot(z.wander.x-p.x,z.wander.z-p.z)<2){ const zi=zoneAt(p.x,p.z), Z=zi>=0?curMap.zones[zi]:null;
@@ -3957,7 +3959,7 @@ function melee(){
   const mw=inv[cur]?W(inv[cur]):{}, mR=(mw.bayoR||3)+0.5, mM=mw.bayoM||1; meleeStab=!!mw.bayoR;  /* the bayonet reaches further and hits harder */
   meleeCd=mw.bayoR?0.4:0.8; meleeT=0.28; nz(0.14,meleeStab?2200:1300,0.3,'bandpass'); if(gg) gg.protT=0;
   const fx=-Math.sin(yaw), fz=-Math.cos(yaw); let hit=false, earned=0;
-  for(const z of zombies){ if(z.dead) continue; const p=z.root.position, dx=p.x-player.pos.x, dz=p.z-player.pos.z, d=Math.hypot(dx,dz), body=z.d.radius*0.6;
+  for(const z of zombies){ if(z.dead||z.ally) continue; const p=z.root.position, dx=p.x-player.pos.x, dz=p.z-player.pos.z, d=Math.hypot(dx,dz), body=z.d.radius*0.6;
     const close=d<1.8+body, dot=(dx*fx+dz*fz)/(d||1);  /* anything hugging you gets hit, even slightly behind; further out it is a wide arc in front */
     if(d>mR+body||(!close&&dot<0.17)||p.y>player.pos.y+2.5) continue;
     damageZombie(z,150*mM*(1+0.09*Math.max(0,wave-1)),false,null,!hit);
@@ -3970,9 +3972,9 @@ function melee(){
   if(hit){ shake+=0.12; sfx.hit(false); }
 }
 /* abilities: pick one on the title screen, press X to use it, kills speed up the recharge */
-const ABILITIES={warcry:{name:'War Cry',cd:45,btn:'War<br>Cry'},adren:{name:'Adrenaline',cd:60,btn:'Rush'},turret:{name:'Turret',cd:75,btn:'Turret'},
+const ABILITIES={hypno:{name:'Hypnotize',cd:70,btn:'Hypno'},adren:{name:'Adrenaline',cd:60,btn:'Rush'},turret:{name:'Turret',cd:75,btn:'Turret'},
   decoy:{name:'Decoy',cd:55,btn:'Decoy'},dash:{name:'Lightning Dash',cd:25,btn:'Dash'},phase:{name:'Phase Walk',cd:90,btn:'Phase'}};
-let abilId='warcry'; try{ const v=localStorage.getItem('laststop-ability'); if(ABILITIES[v]) abilId=v; }catch(e){}
+let abilId='hypno'; try{ const v=localStorage.getItem('laststop-ability'); if(ABILITIES[v]) abilId=v; }catch(e){}
 const abil={cd:0,adrenT:0,phaseT:0,dashT:0,iframeT:0,dashDir:new THREE.Vector3(),dashFrom:new THREE.Vector3(),dashHit:new Set(),safe:new THREE.Vector3(),hudKey:''};
 const turrets=[], decoys=[];
 function selectAbility(id){ if(!ABILITIES[id]) return; abilId=id; try{ localStorage.setItem('laststop-ability',id); }catch(e){}
@@ -3980,16 +3982,79 @@ function selectAbility(id){ if(!ABILITIES[id]) return; abilId=id; try{ localStor
 document.querySelectorAll('.abilBtn').forEach(b=>b.addEventListener('click',()=>selectAbility(b.dataset.abil)));
 selectAbility(abilId);
 function abilScale(){ return 1+0.09*Math.max(0,wave-1); }
+/* Hypnotize: the zombie in your sights turns and fights for you; the horde turns on it */
+const allies=[], haloMat=new THREE.MeshBasicMaterial({color:0xb06aff,transparent:true,opacity:0.9,blending:THREE.AdditiveBlending,depthWrite:false});
+function hypnoTarget(){
+  const f=new THREE.Vector3(0,0,-1).applyQuaternion(camera.quaternion), v=new THREE.Vector3(); let best=null, bestA=0.14;
+  for(const z of zombies){ if(z.dead||z.ally||z.d.boss) continue; if(NET.started&&!NET.host&&z.netId==null) continue;
+    const c=chestPos(z); c.y+=z.root.position.y; v.copy(c).sub(camera.position); const d=v.length(); if(d>30||d<0.5) continue;
+    const a=v.normalize().angleTo(f); if(a>=bestA) continue;
+    raycaster.set(camera.position,v); raycaster.far=Math.max(0.1,d-0.8); const bl=raycaster.intersectObjects(solids,false); raycaster.far=220; if(bl.length) continue;
+    bestA=a; best=z; }
+  return best;
+}
+function allyLook(z){
+  z.ally=true; z.lit=-1;
+  if(!z.halo){ const h=new THREE.Group(); h.position.y=2.35*z.d.scale+(z.d.radius>0.9?0.6:0); h.rotation.x=Math.PI/2;
+    const r1=new THREE.Mesh(new THREE.TorusGeometry(0.34,0.045,6,22),haloMat), r2=new THREE.Mesh(new THREE.TorusGeometry(0.2,0.03,6,18),haloMat); h.add(r1,r2); z.root.add(h); z.halo=h; }
+  burst(new THREE.Vector3(z.root.position.x,1.6*z.d.scale,z.root.position.z),18,'spark',3,2.5,0.6,0.08);
+  zsfx(z.root.position,()=>{ tn(220,660,0.6,'sine',0.14); tn(330,990,0.6,'sine',0.08); });
+}
+function hypnotize(z,by){
+  if(!z||z.dead||z.ally||z.d.boss) return;
+  allyLook(z);
+  Object.assign(z,{allyBy:by||'',lastBy:by||'',allyT:z.d.mini?10:25,hp:z.maxHp,frozen:0,fuse:0,mode:'walk',foe:null,retgt:0,allyHit:0,stagger:0,slowT:0,buffT:0,burnT:0,poisT:0});
+  z.allyTgt={id:'ally',pos:z.root.position,alive:true,me:false,yaw:0,pitch:0,ally:z};
+  if(NET.started&&NET.host&&z.netId!=null) bcast({t:'hyp',id:z.netId});
+}
+function allyScale(){ return 1+0.09*Math.max(0,wave-1); }
+function allyNear(e){ const q=e.root.position; let b=null, bd=1e9; for(const a of allies){ if(a.dead) continue; const d=Math.hypot(a.root.position.x-q.x,a.root.position.z-q.z); if(d<8+a.d.radius&&d<bd){ bd=d; b=a.allyTgt; } } return b; }
+function allyHurt(a,dmg){ if(!a||a.dead) return; a.hp-=dmg*3; a.flash=0.08; if(a.hp<=0) allyEnd(a); }
+function allyEnd(z){ if(z.dead) return; burst(new THREE.Vector3(z.root.position.x,1.5*z.d.scale,z.root.position.z),14,'spark',3,2,0.5,0.08); kill(z,false,true); }
+function allyHit(z,F,dmg){ const cb=creditBy; creditBy=z.allyBy; try{ damageZombie(F,dmg,false,null,false); }finally{ creditBy=cb; }
+  if(!F.dead&&!F.d.boss) F.stagger=Math.max(F.stagger||0,0.3); burst(chestPos(F),6,'blood',3,2,0.5); }
+function allyStep(z,dt,canAct){
+  const p=z.root.position, d=z.d, b=beh(z);
+  z.allyT-=dt; if(z.allyT<=0){ allyEnd(z); return; }
+  if(p.y>0){ p.y=Math.max(0,p.y-dt*8); } if(z.mode!=='walk'&&z.mode!=='wind') z.mode='walk';
+  z.retgt-=dt;
+  if(!z.foe||z.foe.dead||z.foe.ally||z.retgt<=0){ z.retgt=0.4; let best=null, bd=25;
+    for(const o of zombies){ if(o.dead||o.ally) continue; const dd=Math.hypot(o.root.position.x-p.x,o.root.position.z-p.z); if(dd<bd){ bd=dd; best=o; } } z.foe=best; }
+  const F=z.foe, home=nearestT(p.x,p.z)||meT, tp=F?F.root.position:home.pos;
+  let tx=tp.x, tz=tp.z, sep=false; const nv=navStep(p.x,p.z,d.radius,tp); if(nv){ tx=nv[0]; tz=nv[1]; sep=true; }
+  const dx=tx-p.x, dz=tz-p.z, nd=Math.hypot(dx,dz)||0.001, gap=Math.hypot(tp.x-p.x,tp.z-p.z)-(F?F.d.radius*0.6:0);
+  let speed=z.speed*(b==='jouster'?1.4:1); if(z.stagger>0){ z.stagger-=dt; speed*=0.4; } if(z.slowT>0){ z.slowT-=dt; speed*=0.6; }
+  z.cd-=dt; z.atkAnim=Math.max(0,z.atkAnim-dt); if(z.flash>0) z.flash-=dt; if(z.slamT>0) z.slamT-=dt;
+  let move=1; if(F?(!sep&&gap<d.reach*0.8):gap<3.5) move=0;
+  if(F&&canAct){
+    if(z.type==='bloater'&&gap<2.5){ allyEnd(z); return; }  /* walks into the crowd and blows up */
+    if(z.type==='spitter'){ if(!sep&&gap<9) move=0; z.spitCd=(z.spitCd||0)-dt;
+      if(gap>2&&gap<16&&z.spitCd<=0){ z.spitCd=1.6; z.atkAnim=0.3; const a=chestPos(z), c=chestPos(F); tracerC(a,c,0x9ccc3c); burst(c,10,'acid',3,2,0.6); zsfx(p,()=>sfx.spit()); allyHit(z,F,5*12*allyScale()); } }
+    if(b==='blackknight'){ z.chargeCd=(z.chargeCd==null?2:z.chargeCd)-dt;
+      if(z.mode==='wind'){ move=0; z.modeT-=dt; if(z.modeT<=0){ z.mode='walk'; z.chargeCd=rand(6,8); z.slamT=0.35;
+          const ry=z.root.rotation.y, x=p.x+Math.sin(ry)*1.4, zz=p.z+Math.cos(ry)*1.4; bkSlamFx(x,zz); if(NET.started&&NET.host) bcast({t:'bks',x:r2(x),z:r2(zz)});
+          for(const o of zombies){ if(o.dead||o.ally) continue; const q=o.root.position, dd=Math.hypot(q.x-x,q.z-zz); if(dd>5+o.d.radius*0.5) continue; allyHit(z,o,150*allyScale()); if(!o.dead&&!o.d.boss) o.kbv.set((q.x-x)/(dd||1)*9,0,(q.z-zz)/(dd||1)*9); } } }
+      else if(z.chargeCd<=0&&gap<4.5){ z.mode='wind'; z.modeT=0.9; zsfx(p,()=>sfx.roar(0.5)); } }
+  }
+  if(move>0){ p.x+=dx/nd*speed*move*dt; p.z+=dz/nd*speed*move*dt; }
+  if(z.kbv.x||z.kbv.z){ p.x+=z.kbv.x*dt; p.z+=z.kbv.z*dt; z.kbv.multiplyScalar(Math.max(0,1-dt*6)); if(Math.abs(z.kbv.x)+Math.abs(z.kbv.z)<0.1) z.kbv.set(0,0,0); }
+  resolveCircle(p,d.radius); p.x=clamp(p.x,-92,92); p.z=clamp(p.z,-92,92);
+  if(curMap.zones){ const zi=zoneAt(p.x,p.z); if(zi<0||!curMap.zones[zi].open){ p.set(home.pos.x+rand(-2,2),0,home.pos.z+rand(-2,2)); resolveCircle(p,d.radius); } }
+  if(F&&canAct&&z.type!=='bloater'&&z.mode==='walk'&&gap<d.reach&&z.cd<=0){ z.cd=d.atkCd; z.atkAnim=0.35; z.allyHit=0.18; }
+  if(z.allyHit>0){ z.allyHit-=dt; if(z.allyHit<=0&&F&&!F.dead&&gap<d.reach+0.6) allyHit(z,F,5*d.dmg*allyScale()); }
+  const fdx=F&&!sep?tp.x-p.x:dx, fdz=F&&!sep?tp.z-p.z:dz;
+  if(Math.abs(fdx)+Math.abs(fdz)>0.01){ let df=Math.atan2(fdx,fdz)-z.root.rotation.y; df=Math.atan2(Math.sin(df),Math.cos(df)); z.root.rotation.y+=df*Math.min(1,dt*8); }
+  z.aspd=speed; z.amov=move>0?1:0; animZombie(z,speed,z.amov);
+}
 function useAbility(){
   if(state!=='playing'||gg) return;
   const A=ABILITIES[abilId]; if(!A) return;
   if(abil.cd>0){ sfx.deny(); popup(`${A.name} ready in ${Math.ceil(abil.cd)}s`,'head'); return; }
+  let hz=null; if(abilId==='hypno'){ hz=hypnoTarget(); if(!hz){ sfx.deny(); popup('No zombie in your sights','head'); return; } }  /* nothing aimed at: the charge is kept */
   abil.cd=A.cd; const p=player.pos, fx=-Math.sin(yaw), fz=-Math.cos(yaw);
-  if(abilId==='warcry'){
-    for(const z of zombies){ if(z.dead) continue; const q=z.root.position, dx=q.x-p.x, dz=q.z-p.z, d=Math.hypot(dx,dz); if(d>12+z.d.radius*0.6) continue;
-      if(z.d.boss){ z.slowT=Math.max(z.slowT||0,3); continue; }
-      z.frozen=Math.max(z.frozen||0,3); z.kbv.set(dx/(d||1)*6,0,dz/(d||1)*6); }
-    warcryFx(p); netFx({k:'ab',s:'wc',p:v3a(p)});
+  if(abilId==='hypno'){
+    if(!NET.started||NET.host) hypnotize(hz,NET.id); else toHost({t:'hyp',id:hz.netId});
+    popup(`${tName(hz.type)} is fighting for you`,'heal');
   }else if(abilId==='adren'){
     abil.adrenT=8; if(reloading){ reloadT=Math.min(reloadT,0.05); } popup('Adrenaline!','heal'); sfx.buy(); tn(120,480,0.4,'sawtooth',0.15);
   }else if(abilId==='turret'){
@@ -4036,7 +4101,7 @@ function updateTurrets(dt){
     if(!T.real){ T.head.rotation.y+=dt*0.8; continue; }
     T.cd-=dt; if(T.cd>0) continue;
     const from=new THREE.Vector3(); T.muz.getWorldPosition(from); let best=null, bd=22;
-    for(const z of zombies){ if(z.dead) continue; const c=chestPos(z), d=c.distanceTo(from); if(d>=bd) continue;
+    for(const z of zombies){ if(z.dead||z.ally) continue; const c=chestPos(z), d=c.distanceTo(from); if(d>=bd) continue;
       _dir.copy(c).sub(from).normalize(); raycaster.set(from,_dir); raycaster.far=Math.max(0.1,d-0.6); const bl=raycaster.intersectObjects(solids,false); raycaster.far=220; if(bl.length) continue;
       bd=d; best=z; }
     if(!best){ T.cd=0.25; T.head.rotation.y+=0.1; continue; }
@@ -4081,12 +4146,13 @@ function updateAbilities(dt){
     for(let i=0;i<n;i++){ const ox=p.x, oz=p.z; p.x+=abil.dashDir.x*st; p.z+=abil.dashDir.z*st; if(!(abil.phaseT>0)) resolveCircle(p,0.4);
       if(curMap.zones){ const zi=zoneAt(p.x,p.z); if(zi<0||!curMap.zones[zi].open){ p.x=ox; p.z=oz; abil.dashT=0; break; } }
       p.x=clamp(p.x,-90,90); p.z=clamp(p.z,-90,90);
-      for(const z of zombies){ if(z.dead||abil.dashHit.has(z)) continue; const q=z.root.position; if(Math.hypot(q.x-p.x,q.z-p.z)>1.9+z.d.radius*0.6) continue;
+      for(const z of zombies){ if(z.dead||z.ally||abil.dashHit.has(z)) continue; const q=z.root.position; if(Math.hypot(q.x-p.x,q.z-p.z)>1.9+z.d.radius*0.6) continue;
         abil.dashHit.add(z); damageZombie(z,220*abilScale(),false,null,abil.dashHit.size===1); if(!z.dead&&!z.d.boss) z.stagger=Math.max(z.stagger,0.6); burst(chestPos(z),8,'spark',4,3,0.4,0.06); } }
     abil.dashT-=dt;
     if(abil.dashT<=0){ abil.dashT=0; const a=new THREE.Vector3(abil.dashFrom.x,1.2,abil.dashFrom.z), b=new THREE.Vector3(p.x,1.2,p.z); lightning(a,b); lightning(a,b);
       netFx({k:'ab',s:'da',p:v3a(abil.dashFrom),v:v3a(p)}); } }
   updateTurrets(dt); updateDecoys(dt);
+  allies.length=0; for(const z of zombies) if(z.ally&&!z.dead){ allies.push(z); if(z.halo) z.halo.rotation.z+=dt*3; }
   /* HUD */
   const A=ABILITIES[abilId], show=!!A&&!gg&&(state==='playing'||state==='paused'), ready=abil.cd<=0, pct=A?Math.round((1-abil.cd/A.cd)*100):0;
   const active=abil.phaseT>0?`Phasing ${Math.ceil(abil.phaseT)}s`:(abil.adrenT>0?`Rush ${Math.ceil(abil.adrenT)}s`:'');
@@ -4101,6 +4167,7 @@ function updateAbilities(dt){
   if(phaseEl.style.opacity!==po) phaseEl.style.opacity=po; if(adrenEl.style.opacity!==ao) adrenEl.style.opacity=ao;
 }
 function clearAbilities(){
+  allies.length=0;
   abil.cd=0; abil.adrenT=0; abil.phaseT=0; abil.dashT=0; abil.iframeT=0; abil.hudKey='';
   for(const T of turrets){ scene.remove(T.g); T.mats.forEach(m=>m.dispose()); } turrets.length=0;
   for(const D of decoys){ scene.remove(D.g); D.mats.forEach(m=>m.dispose()); } decoys.length=0;
@@ -4356,7 +4423,7 @@ const _dir=new THREE.Vector3(), _muz=new THREE.Vector3(), _end=new THREE.Vector3
 let hitCache=null, hitFrame=-1, frameNo=0;
 function getHittables(){
   if(hitFrame===frameNo&&hitCache) return hitCache;
-  const h=solids.slice(); for(const z of zombies) if(!z.dead) for(const p of z.parts) h.push(p);
+  const h=solids.slice(); for(const z of zombies) if(!z.dead&&!z.ally) for(const p of z.parts) h.push(p);
   if(gg) for(const P of NET.players.values()) if(!P.me&&P.av&&P.av.hit&&!P.dn) for(const p of P.av.hit) h.push(p);
   hitCache=h; hitFrame=frameNo; return h;
 }
@@ -4389,7 +4456,7 @@ function teslaShot(w){
     burst(to,6,'spark',3,2,0.3,0.06);
     from=to; dmg=k===0?w.dmg*0.35:dmg*0.85;
     let nb=null, nd=w.chainR;
-    for(const o of zombies){ if(o.dead||hit.has(o)) continue; const d=o.root.position.distanceTo(zc.root.position); if(d<nd){ nd=d; nb=o; } }
+    for(const o of zombies){ if(o.dead||o.ally||hit.has(o)) continue; const d=o.root.position.distanceTo(zc.root.position); if(d<nd){ nd=d; nb=o; } }
     zc=nb;
   }
   boomLight.color.setHex(0x8fd0ff); boomLight.position.copy(from); boomLight.intensity=2.5;
@@ -4431,7 +4498,7 @@ const _mf=new THREE.Vector3(), _mp=new THREE.Vector3(), _mv=new THREE.Vector3(),
 const _deF=new THREE.Vector3(), _deP=new THREE.Vector3(), _deV=new THREE.Vector3();
 function deadeyeTarget(){
   _deF.set(0,0,-1).applyQuaternion(camera.quaternion); let best=null, bestA=0.42;
-  for(const z of zombies){ if(z.dead) continue; const hp=z.parts.find(q=>q.userData.head&&!q.userData.sac); if(!hp||!hp.parent) continue;
+  for(const z of zombies){ if(z.dead||z.ally) continue; const hp=z.parts.find(q=>q.userData.head&&!q.userData.sac); if(!hp||!hp.parent) continue;
     hp.getWorldPosition(_deP); _deV.copy(_deP).sub(camera.position); const d=_deV.length(); if(d<0.8||d>60) continue;
     const a=_deV.normalize().angleTo(_deF); if(a>=bestA) continue;
     raycaster.set(camera.position,_deV); raycaster.far=d-0.3; const bl=raycaster.intersectObjects(solids,false); raycaster.far=220; if(bl.length) continue;
@@ -4452,7 +4519,7 @@ function magnetQuat(mul){
   _mf.set(0,0,-1).applyQuaternion(camera.quaternion);
   let bestA=1e9, found=false;
   for(const z of zombies){
-    if(z.dead) continue;
+    if(z.dead||z.ally) continue;
     const dz=z.root.position.distanceTo(camera.position); if(dz>90) continue;
     const headPart=z.parts.find(q=>q.userData.head&&!q.userData.sac)||null;
     for(const q of [headPart,beh(z)==='knight'?null:z.parts[0]]){  /* a knight's chest is half behind its shield, so the pull goes to the helmet */
@@ -5459,6 +5526,7 @@ function hostMsg(pid,c,m){
   if(!NET.started||NET.over) return;
   switch(m.t){
     case 'hit': applyHits(m.o,pid); break;
+    case 'hyp': { const z=NET.zmap.get(m.id); if(z&&!z.dead&&!z.ally&&!z.d.boss&&!P.dn) hypnotize(z,pid); break; }
     case 'gghit': if(gg&&typeof m.v==='string'&&NET.players.has(m.v)&&!P.dn) ggDamage(m.v,num(m.d,0,500,0),pid,!!m.mel); break;
     case 'ggdie': if(gg) ggKill(typeof m.by==='string'?m.by.slice(0,8):'',pid,!!m.mel); break;
     case 'fx': { if(!fxBudget(P)) break; const f=fxClean(m.f); if(f){ playFx(f,pid); bcast({t:'fx',f,id:pid},pid); } break; }
@@ -5507,6 +5575,7 @@ function clientMsg(m){
     case 'hurt': netHurt(m); break;
     case 'gghurt': ggHurtMe(num(m.d,0,500,0),typeof m.by==='string'?m.by.slice(0,8):'',!!m.mel); break;
     case 'gglv': ggLvIn(m); break;
+    case 'hyp': { const z=NET.zmap.get(m.id); if(z&&!z.dead) allyLook(z); break; }
     case 'ggwin': ggWinIn(m); break;
     case 'boom': { const p=v3([m.x,m.y,m.z]); if(p) boomAt(p,num(m.r,0.5,20,5),num(m.d,0,500,0)); break; }
     case 'slam': { const z=NET.zmap.get(m.id), x=num(m.x,-100,100,null), zz=num(m.z,-100,100,null);
@@ -5561,6 +5630,7 @@ function nearestT(x,z){ let b=null, bd=1e18; for(const t of TG){ if(!t.alive) co
 function spawnTargets(){ if(!NET.started) return [player.pos]; const l=TG.filter(t=>t.alive).map(t=>t.pos); return l.length?l:[player.pos]; }
 /* a zombie hit someone: the host applies its own hits and sends the rest to whoever got hit */
 function hitPlayer(T,dmg,o){
+  if(T.ally){ allyHurt(T.ally,dmg); return; }
   if(T.me){ if(o.fp&&hasPerk('fire')) dmg*=0.5; hurt(dmg); if(o.ch) chillMe(2.5); if(o.w) liveWire(); if(o.kb) player.kb.set(o.kb[0],0,o.kb[1]); if(o.sh) shake+=o.sh;
     if(o.du) burst(new THREE.Vector3(player.pos.x,0.2,player.pos.z),10,'dust',4,3,0.5); return; }
   sendTo(NET.conns.get(T.id),Object.assign({t:'hurt',d:r2(dmg)},o));
@@ -5695,7 +5765,7 @@ function netZombies(dt){
     else{ p.x+=(z.nx-p.x)*k; p.y+=(z.ny-p.y)*k; p.z+=(z.nz-p.z)*k; }
     let df=z.nyaw-z.root.rotation.y; df=Math.atan2(Math.sin(df),Math.cos(df)); z.root.rotation.y+=df*k;
     const f=z.nf|0;
-    const lit=(z.flash>0||(f&128)||((f&64)&&Math.sin(z.t*40)>0))?1:((z.mode==='wind'||z.mode==='scream')?2:(f&16?6:(f&4?5:(f&8?4:(f&32?3:0)))));
+    const lit=z.ally?(z.flash>0?1:7):(z.flash>0||(f&128)||((f&64)&&Math.sin(z.t*40)>0))?1:((z.mode==='wind'||z.mode==='scream')?2:(f&16?6:(f&4?5:(f&8?4:(f&32?3:0)))));
     if(lit!==z.lit){ z.lit=lit; const c=GLOW[lit]; for(const m of z.mats) m.emissive.setRGB(c[0],c[1],c[2]); }
     if((f&4)&&Math.random()<dt*10) burst(new THREE.Vector3(p.x+rand(-0.3,0.3),rand(0.5,1.8)*d.scale,p.z+rand(-0.3,0.3)),1,'fire',0.4,1.2,0.5,0.12);
     if((f&8)&&Math.random()<dt*6) burst(new THREE.Vector3(p.x+rand(-0.3,0.3),rand(0.6,1.8)*d.scale,p.z+rand(-0.3,0.3)),1,'acid',0.3,1,0.5,0.08);
